@@ -395,49 +395,101 @@ class TestValidationAndErrorHandling:
 
 class TestStdioProtocolCleanliness:
     def test_stdio_subprocess_handshake_has_clean_jsonrpc_stdout(self) -> None:
+        import threading
+
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         env.pop("GEMINI_API_KEY", None)
 
-        requests = [
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "pytest-client", "version": "0.1.0"},
-                },
+        init_req = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest-client", "version": "0.1.0"},
             },
-            {
-                "jsonrpc": "2.0",
-                "method": "notifications/initialized",
-            },
-            {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/list",
-                "params": {},
-            },
-        ]
-        stdin_payload = "\n".join(json.dumps(r) for r in requests) + "\n"
+        }
+        initialized_notif = {
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized",
+        }
+        list_tools_req = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list",
+            "params": {},
+        }
 
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             [sys.executable, str(PROJECT_ROOT / "server.py")],
-            input=stdin_payload,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
+            bufsize=1,
             env=env,
-            timeout=20,
-            check=False,
         )
 
-        assert proc.returncode == 0, f"stderr: {proc.stderr}"
-        stdout_lines = [line for line in proc.stdout.splitlines() if line.strip()]
-        assert len(stdout_lines) >= 2, f"unexpected stdout: {proc.stdout!r}, stderr: {proc.stderr!r}"
+        timed_out = threading.Event()
+
+        def _kill_on_timeout() -> None:
+            timed_out.set()
+            if proc.poll() is None:
+                proc.kill()
+
+        watchdog = threading.Timer(20.0, _kill_on_timeout)
+        watchdog.start()
+
+        stdout_lines: list[str] = []
+        stderr_output = ""
+        try:
+            assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+
+            def _read_next_nonempty_line() -> str:
+                while True:
+                    line = proc.stdout.readline()
+                    if not line:
+                        return ""
+                    stripped = line.strip()
+                    if stripped:
+                        stdout_lines.append(stripped)
+                        return stripped
+
+            # 1. Send initialize and wait for its response before proceeding.
+            proc.stdin.write(json.dumps(init_req) + "\n")
+            proc.stdin.flush()
+            init_line = _read_next_nonempty_line()
+            assert init_line, "Did not receive initialize response on stdout"
+
+            # 2. Send initialized notification and tools/list, wait for response.
+            proc.stdin.write(json.dumps(initialized_notif) + "\n")
+            proc.stdin.write(json.dumps(list_tools_req) + "\n")
+            proc.stdin.flush()
+            tools_line = _read_next_nonempty_line()
+            assert tools_line, "Did not receive tools/list response on stdout"
+
+            # 3. Gracefully close stdin so the stdio server exits cleanly.
+            proc.stdin.close()
+            for extra in proc.stdout:
+                stripped = extra.strip()
+                if stripped:
+                    stdout_lines.append(stripped)
+
+            stderr_output = proc.stderr.read()
+            proc.wait(timeout=10)
+        finally:
+            watchdog.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        assert not timed_out.is_set(), f"Subprocess timed out; stderr: {stderr_output}"
+        assert proc.returncode == 0, f"stderr: {stderr_output}"
+        assert len(stdout_lines) >= 2, f"unexpected stdout: {stdout_lines!r}, stderr: {stderr_output!r}"
 
         messages = []
         for line in stdout_lines:
