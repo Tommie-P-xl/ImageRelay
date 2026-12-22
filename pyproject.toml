@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemini-image-mcp"
+version = "0.1.0"
+description = "Universal, production-grade MCP Server for Google Gemini Nano Banana 3 image generation with cost guardrails."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Tommie-P-xl" }]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "gemini",
+    "nano-banana",
+    "image-generation",
+    "ai-agent",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "mcp[cli]>=2.0.0",
+    "google-genai>=3.8.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Tommie-P-xl/gemini-image-mcp"
+Repository = "https://github.com/Tommie-P-xl/gemini-image-mcp"
+Issues = "https://github.com/Tommie-P-xl/gemini-image-mcp/issues"
+
+[project.scripts]
+gemini-image-mcp = "server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.setuptools]
+py-modules = ["server"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
