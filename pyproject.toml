@@ -3,19 +3,22 @@ requires = ["setuptools>=75.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gemini-image-mcp"
-version = "0.1.0"
-description = "Universal, production-grade MCP Server for Google Gemini Nano Banana 3 image generation with cost guardrails."
+name = "imagerelay"
+version = "0.2.0"
+description = "A lightweight, token-efficient image generation bridge for AI agents, with cost guardrails and context-safe file delivery."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Tommie-P-xl" }]
 keywords = [
-    "mcp",
-    "model-context-protocol",
+    "ai-agent",
+    "image-generation",
     "gemini",
     "nano-banana",
-    "image-generation",
-    "ai-agent",
+    "model-context-protocol",
+    "mcp",
+    "agent-harness",
+    "token-efficient",
+    "developer-tools",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -35,21 +38,24 @@ dependencies = [
     "python-dotenv>=1.0.0",
 ]
 
-[project.urls]
-Homepage = "https://github.com/Tommie-P-xl/gemini-image-mcp"
-Repository = "https://github.com/Tommie-P-xl/gemini-image-mcp"
-Issues = "https://github.com/Tommie-P-xl/gemini-image-mcp/issues"
-
 [project.scripts]
-gemini-image-mcp = "server:main"
+imagerelay = "imagerelay.server:main"
+gemini-image-mcp = "imagerelay.server:main_legacy"
+
+[project.urls]
+Homepage = "https://github.com/Tommie-P-xl/ImageRelay"
+Repository = "https://github.com/Tommie-P-xl/ImageRelay"
+Issues = "https://github.com/Tommie-P-xl/ImageRelay/issues"
 
 [dependency-groups]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
+    "tiktoken>=0.9.0",
 ]
 
 [tool.setuptools]
+packages = ["imagerelay"]
 py-modules = ["server"]
 
 [tool.pytest.ini_options]
