@@ -94,12 +94,18 @@ def _mock_client(response: Any = None, side_effect: Exception | None = None) -> 
 
 @pytest.fixture(autouse=True)
 def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Isolate budget DB, client cache, and optional env vars for every test."""
+    """Isolate budget DB, pricing cache, client cache, and optional env vars."""
     srv.close_genai_client()
     srv._cached_budget_guard = None
     srv._cached_budget_config = None
+    pricing_mod.reset_pricing_cache()
     db_path = tmp_path / "budget.sqlite3"
     monkeypatch.setenv("IMAGERELAY_BUDGET_DB", str(db_path))
+    monkeypatch.setenv("IMAGERELAY_PRICING_CACHE", str(tmp_path / "pricing_cache.json"))
+    monkeypatch.setenv("IMAGERELAY_PRICING_LIVE_LOOKUP", "false")
+    monkeypatch.delenv("IMAGERELAY_PRICING_URL", raising=False)
+    monkeypatch.delenv("IMAGERELAY_PRICING_TTL_SECONDS", raising=False)
+    monkeypatch.delenv("IMAGERELAY_PRICING_TIMEOUT_SECONDS", raising=False)
     monkeypatch.delenv("IMAGERELAY_ALLOWED_DIRS", raising=False)
     monkeypatch.delenv("IMAGERELAY_ALLOW_OVERWRITE", raising=False)
     monkeypatch.delenv("IMAGERELAY_VERBOSE_RESPONSE", raising=False)
@@ -117,6 +123,7 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.delenv("GEMINI_IMAGE_TIMEOUT_SECONDS", raising=False)
     yield db_path
     srv.close_genai_client()
+    pricing_mod.reset_pricing_cache()
 
 
 @pytest.fixture
@@ -185,10 +192,97 @@ class TestPricingAndGeneration:
         est_prefixed = pricing_mod.estimate_image_cost("models/gemini-nano-banana-3", size)
         assert est_prefixed.estimated_usd == expected_usd
 
-    def test_unknown_model_returns_none_price(self) -> None:
-        est = pricing_mod.estimate_image_cost("future-custom-model", "1K")
-        assert est.estimated_usd is None
-        assert "Unknown pricing" in est.pricing_basis
+    def test_unknown_model_falls_back_to_default_tier_price(self) -> None:
+        est_1k = pricing_mod.estimate_image_cost("future-custom-model", "1K")
+        assert est_1k.estimated_usd == 0.0336
+        assert est_1k.source == "default_fallback"
+        assert "fallback" in est_1k.pricing_basis.lower()
+
+        est_2k = pricing_mod.estimate_image_cost("future-custom-model", "2K")
+        assert est_2k.estimated_usd == 0.0504
+        assert est_2k.source == "default_fallback"
+
+        est_4k = pricing_mod.estimate_image_cost("future-custom-model", "4K")
+        assert est_4k.estimated_usd == 0.1130
+        assert est_4k.source == "default_fallback"
+
+    def test_live_pricing_lookup_cache_ttl_and_fallback(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv("IMAGERELAY_PRICING_LIVE_LOOKUP", "true")
+        monkeypatch.setenv("IMAGERELAY_PRICING_TTL_SECONDS", "60")
+        cache_file = tmp_path / "pricing_cache.json"
+        monkeypatch.setenv("IMAGERELAY_PRICING_CACHE", str(cache_file))
+
+        sample_catalog = {
+            "gemini-nano-banana-3": {
+                "mode": "image_generation",
+                "output_cost_per_image_token": 4e-05,  # $40/1M -> 1K = 0.0448
+                "output_cost_per_image": 0.0448,
+            },
+            "gemini/gemini-3-pro-image": {
+                "mode": "image_generation",
+                "output_cost_per_image_token": 0.00012,  # 2K = 0.2016
+            },
+            "gemini-tiered-image": {
+                "mode": "image_generation",
+                "output_cost_per_image_2K": 0.075,
+            },
+            "openai/gpt-4o": {
+                "mode": "chat",
+                "output_cost_per_token": 1e-05,
+            },
+        }
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = sample_catalog
+        mock_resp.raise_for_status.return_value = None
+
+        with patch.object(pricing_mod.httpx2, "get", return_value=mock_resp) as mock_get:
+            # 1. Direct key lookup via output_cost_per_image_token
+            e1 = pricing_mod.estimate_image_cost("gemini-nano-banana-3", "1K")
+            assert e1.source == "live"
+            assert e1.estimated_usd == 0.0448
+            assert mock_get.call_count == 1
+            assert cache_file.is_file()
+            # Unrelated chat models must be filtered out of disk cache.
+            disk_payload = json.loads(cache_file.read_text(encoding="utf-8"))
+            assert "openai/gpt-4o" not in disk_payload["models"]
+
+            # 2. Second lookup hits memory cache (gemini/ prefix + tier field)
+            e2 = pricing_mod.estimate_image_cost("gemini-3-pro-image", "2K")
+            assert e2.source == "cache"
+            assert e2.estimated_usd == 0.2016
+            e3 = pricing_mod.estimate_image_cost("gemini-tiered-image", "2K")
+            assert e3.source == "cache"
+            assert e3.estimated_usd == 0.075
+            assert mock_get.call_count == 1
+
+            # 3. Clearing memory cache reads from disk cache without network call
+            pricing_mod.reset_pricing_cache()
+            e4 = pricing_mod.estimate_image_cost("gemini-nano-banana-3", "1K")
+            assert e4.source == "cache"
+            assert e4.estimated_usd == 0.0448
+            assert mock_get.call_count == 1
+
+            # 4. Expired TTL triggers a fresh fetch
+            expired_payload = json.loads(cache_file.read_text(encoding="utf-8"))
+            expired_payload["fetched_at"] = time.time() - 3600
+            cache_file.write_text(json.dumps(expired_payload), encoding="utf-8")
+            pricing_mod.reset_pricing_cache()
+            e5 = pricing_mod.estimate_image_cost("gemini-nano-banana-3", "1K")
+            assert e5.source == "live"
+            assert mock_get.call_count == 2
+
+        # 5. Network failure falls back cleanly to default_model / default_fallback
+        pricing_mod.reset_pricing_cache()
+        cache_file.unlink(missing_ok=True)
+        with patch.object(pricing_mod.httpx2, "get", side_effect=RuntimeError("offline")):
+            ef_known = pricing_mod.estimate_image_cost("gemini-nano-banana-3", "1K")
+            assert ef_known.source == "default_model"
+            assert ef_known.estimated_usd == 0.0336
+            ef_unknown = pricing_mod.estimate_image_cost("brand-new-model-x", "1K")
+            assert ef_unknown.source == "default_fallback"
+            assert ef_unknown.estimated_usd == 0.0336
 
     async def test_compact_json_result_atomic_write_and_no_base64(
         self,
@@ -285,20 +379,22 @@ class TestPricingAndGeneration:
         assert parsed["usage"]["candidates_token_count"] is None
         assert parsed["usage"]["total_token_count"] is None
 
-    async def test_model_override_returns_null_estimated_cost(
+    async def test_model_override_uses_default_fallback_cost(
         self,
         fake_api_key: str,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
         monkeypatch.setenv("GEMINI_IMAGE_MODEL", "custom-image-model-x")
+        monkeypatch.setenv("IMAGERELAY_VERBOSE_RESPONSE", "true")
         output_file = tmp_path / "custom.png"
         mock_client = _mock_client()
         with patch.object(srv.genai, "Client", return_value=mock_client):
             parsed = json.loads(
                 await srv.generate_image(prompt="Test.", output_path=str(output_file))
             )
-        assert parsed["estimated_usd"] is None
+        assert parsed["estimated_usd"] == 0.0336
+        assert parsed["pricing_source"] == "default_fallback"
 
     async def test_client_reuse_and_close_lifecycle(
         self, fake_api_key: str, tmp_path: Path

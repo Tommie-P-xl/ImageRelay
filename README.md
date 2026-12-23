@@ -47,7 +47,7 @@ Calling an image generation API directly from an AI agent often wastes context w
 - **Single focused MCP tool (`generate_image`)** for both text-to-image generation and reference-image editing (`reference_image_paths`).
 - **Dual transports**: `stdio` (default, strict `stderr` logging) and `streamable-http` (loopback default, optional Bearer auth + directory allowlist for non-loopback hosts).
 - **Atomic filesystem safety**: optional `IMAGERELAY_ALLOWED_DIRS` with symlink resolution, overwrite protection (`overwrite=false` by default), pre-read reference size caps, and magic-byte image validation.
-- **Model-aware cost estimates**: tracks `gemini-nano-banana-3` standard output-token rates (`1K` ≈ `$0.0336`, `2K` ≈ `$0.0504`, `4K` ≈ `$0.1130`); returns `null` for unknown overridden models rather than reusing stale prices.
+- **Internal live pricing lookup & default fallback**: checks the public LiteLLM model pricing catalog inside the MCP server (with a 24h local cache and **zero** extra Agent tokens), falling back to built-in model/default rates (`1K` ≈ `$0.0336`, `2K` ≈ `$0.0504`, `4K` ≈ `$0.1130`) whenever offline or unavailable.
 - **No silent duplicate charges**: `google-genai` retries are explicitly disabled (`attempts=1`); timeouts/5xx calls are marked `uncertain` and stay counted against the local daily budget.
 - **Usage observability**: extracts `usage_metadata` (or `null` when absent), logs structured telemetry to `stderr`, and optionally writes JSONL stats (`IMAGERELAY_STATS_LOG`).
 
@@ -196,6 +196,8 @@ Set `IMAGERELAY_VERBOSE_RESPONSE=true` to include `model`, `aspect_ratio`, `mime
 | `IMAGERELAY_ALLOWED_DIRS` | *(unset in stdio)* | Comma- or semicolon-separated allowed root directories (required for non-loopback HTTP) |
 | `IMAGERELAY_ALLOW_OVERWRITE` | `false` | Global fallback to allow overwriting existing files |
 | `IMAGERELAY_MAX_REF_IMAGES` / `_IMAGE_MB` / `_TOTAL_MB` | `4` / `10` / `20` | Reference image count and pre-read size limits |
+| `IMAGERELAY_PRICING_LIVE_LOOKUP` / `_TTL_SECONDS` | `true` / `86400` | Internal live model pricing lookup (24h local cache) with automatic fallback to built-in defaults; zero Agent token cost |
+| `IMAGERELAY_PRICING_URL` / `_CACHE` | LiteLLM JSON / `~/.imagerelay/pricing_cache.json` | Override pricing catalog URL or local cache path |
 | `IMAGERELAY_MAX_RESOLUTION` | `4K` | Max allowed tier (`1K`, `2K`, `4K`) |
 | `IMAGERELAY_MAX_COST_PER_REQUEST_USD` | `0.25` | Per-request estimated cost cap (`0` disables) |
 | `IMAGERELAY_DAILY_MAX_IMAGES` / `_USD` | `50` / `2.00` | UTC-day local estimated budget caps (`0` disables) |

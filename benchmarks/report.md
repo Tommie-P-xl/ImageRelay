@@ -1,7 +1,7 @@
 # ImageRelay Token Benchmark Report
 
 - **Baseline**: `gemini-image-mcp v0.1.0 (baseline)` (git `121ca6d`)
-- **Current**: `ImageRelay v0.2.0 (refactored)` (git `121ca6d`)
+- **Current**: `ImageRelay v0.2.0 (refactored)` (git `81d6bc4`)
 - **Tokenizer**: `tiktoken==0.14.0` (`o200k_base`, `cl100k_base`)
 - **Serialization**: `json.dumps(obj, ensure_ascii=False, separators=(',', ':'))`
 - **Tool Count**: 1 → 1 (`outputSchema`: True → False)

@@ -47,7 +47,7 @@
 - **单一语义明确工具（`generate_image`）**：同时支持文生图与参考图编辑/风格一致性（`reference_image_paths`）。
 - **双传输协议**：默认 `stdio`（严格 `stderr` 日志），可选 `streamable-http`（默认仅监听 `127.0.0.1`，非回环监听强制要求目录白名单与 Bearer 鉴权）。
 - **可靠的文件系统安全**：支持 `IMAGERELAY_ALLOWED_DIRS` 路径边界与符号链接解析、默认禁止意外覆盖（`overwrite=false`）、读取参考图前检查体积、魔数校验真实图片格式。
-- **模型感知的预估价格**：绑定 `gemini-nano-banana-3` 标准输出 Token 定价（`1K` ≈ `$0.0336`、`2K` ≈ `$0.0504`、`4K` ≈ `$0.1130`）；切换未知模型时返回 `null`，避免错套旧模型价格。
+- **内置实时查价与默认回退**：在 MCP 服务端内部查询公开的 LiteLLM 模型定价索引（本地缓存 24 小时，**不占用**任何 Agent 额外额度）；查询失败、离线或模型未收录时自动回退至内置默认单价（`1K` ≈ `$0.0336`、`2K` ≈ `$0.0504`、`4K` ≈ `$0.1130`）。
 - **避免静默重复扣费**：显式关闭 `google-genai` 自动重试（`attempts=1`）；超时 / 5xx 等计费状态不确定的调用标记为 `uncertain` 并保守计入本地每日预算。
 - **真实用量观测**：提取 API 返回的 `usage_metadata`（缺失字段标为 `null`，不编造数据），结构化记录到 `stderr` 与可选 JSONL 文件（`IMAGERELAY_STATS_LOG`）。
 
@@ -194,6 +194,8 @@ IMAGERELAY_ALLOWED_DIRS=/srv/images IMAGERELAY_HTTP_TOKEN=YOUR_TOKEN \
 | `IMAGERELAY_ALLOWED_DIRS` | *(stdio 未限制)* | 逗号或分号分隔的允许读写根目录（非回环 HTTP 必填） |
 | `IMAGERELAY_ALLOW_OVERWRITE` | `false` | 是否全局允许覆盖已有文件 |
 | `IMAGERELAY_MAX_REF_IMAGES` / `_IMAGE_MB` / `_TOTAL_MB` | `4` / `10` / `20` | 参考图数量、单张大小与总大小上限 |
+| `IMAGERELAY_PRICING_LIVE_LOOKUP` / `_TTL_SECONDS` | `true` / `86400` | 服务端内置实时查价开关与本地缓存 TTL（秒）；查不到自动用默认值，零 Agent 额度开销 |
+| `IMAGERELAY_PRICING_URL` / `_CACHE` | LiteLLM JSON / `~/.imagerelay/pricing_cache.json` | 自定义定价索引 URL 或本地缓存文件路径 |
 | `IMAGERELAY_MAX_RESOLUTION` | `4K` | 服务端最大允许分辨率（`1K`、`2K`、`4K`） |
 | `IMAGERELAY_MAX_COST_PER_REQUEST_USD` | `0.25` | 单次请求最大预估费用上限（`0` 表示禁用） |
 | `IMAGERELAY_DAILY_MAX_IMAGES` / `_USD` | `50` / `2.00` | UTC 自然日内本地预估张数 / 金额上限（`0` 表示禁用） |

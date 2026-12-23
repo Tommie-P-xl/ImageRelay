@@ -73,8 +73,8 @@
   },
   "current": {
     "label": "ImageRelay v0.2.0 (refactored)",
-    "git_sha": "121ca6d",
-    "captured_at_utc": "2026-12-23T02:54:47.049035+00:00",
+    "git_sha": "81d6bc4",
+    "captured_at_utc": "2026-12-23T03:09:08.798960+00:00",
     "tokenizer_library": "tiktoken==0.14.0",
     "encodings": [
       "o200k_base",

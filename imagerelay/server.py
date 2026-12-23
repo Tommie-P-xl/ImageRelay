@@ -527,7 +527,7 @@ async def generate_image(
     api_key = _get_api_key()
     model = _get_model_name()
     timeout_seconds = _get_timeout_seconds()
-    cost = estimate_image_cost(model, normalized_size)
+    cost = await anyio.to_thread.run_sync(estimate_image_cost, model, normalized_size)
 
     guard = _get_budget_guard()
     reservation = guard.acquire(
@@ -624,6 +624,7 @@ async def generate_image(
         "ref_count": len(reference_images),
         "latency_ms": latency_ms,
         "estimated_usd": cost.estimated_usd,
+        "pricing_source": cost.source,
         "pricing_basis": cost.pricing_basis,
         "usage": usage,
         "output_path": str(resolved_output),
@@ -645,6 +646,7 @@ async def generate_image(
                 "bytes": len(image_bytes),
                 "latency_ms": latency_ms,
                 "usage": usage,
+                "pricing_source": cost.source,
                 "pricing_basis": cost.pricing_basis,
             }
         )
