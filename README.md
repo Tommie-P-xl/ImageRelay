@@ -1,13 +1,19 @@
 <div align="center">
+  <img src="assets/banner.webp"
+       alt="ImageRelay — Image Generation, Without Context Bloat"
+       width="100%">
+</div>
 
-# gemini-image-mcp
+<div align="center">
 
-**Universal, production-grade MCP Server for Google Gemini Nano Banana 3 image generation with built-in cost guardrails.**
+**A lightweight, token-efficient image generation bridge for AI agents, with cost guardrails and context-safe file delivery.**
 
-[![CI](https://github.com/Tommie-P-xl/gemini-image-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Tommie-P-xl/gemini-image-mcp/actions/workflows/ci.yml)
+*Generate images. Save locally. Keep your agent context lean.*
+
+[![CI](https://github.com/Tommie-P-xl/ImageRelay/actions/workflows/ci.yml/badge.svg)](https://github.com/Tommie-P-xl/ImageRelay/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![MCP Standard](https://img.shields.io/badge/MCP-Standard%20%28v2%29-000000.svg)](https://modelcontextprotocol.io/)
+[![MCP](https://img.shields.io/badge/Protocol-MCP%20v2-0F172A.svg)](https://modelcontextprotocol.io/)
 
 <p>
   <a href="./README.md">
@@ -24,150 +30,116 @@
 
 ---
 
-## Overview
+## Why ImageRelay
 
-`gemini-image-mcp` is a standards-compliant Model Context Protocol (MCP) server powered by `mcp[cli]` v2 (`MCPServer`, formerly `FastMCP`) and the official `google-genai` SDK (`>=3.8.0`). By default, it calls Google **Nano Banana 3** (`gemini-nano-banana-3`) and writes generated images directly to disk—never polluting LLM context with Base64 blobs.
+Calling an image generation API directly from an AI agent often wastes context window tokens in three places: verbose tool instructions, duplicated routing rules across schemas/prompts, and huge Base64 image blobs returned inside tool results.
 
-### Key Features
+**ImageRelay** keeps the bridge minimal:
 
-- **Universal Agent Harness Compatibility**: Zero vendor-specific bindings. Works out of the box with Antigravity, Claude Code, Claude Desktop, Cursor, Windsurf, Cline, and any standard MCP client.
-- **Dual Transport Protocols**:
-  - `stdio` (default) for local IDE / CLI MCP clients.
-  - `streamable-http` (e.g., `--transport streamable-http --port 8765`) for remote or web-based Agent Harnesses.
-- **Strict Protocol & Security Hygiene**:
-  - Zero `stdout` pollution in `stdio` mode—all logs are routed exclusively to `stderr`.
-  - No hardcoded secrets—API keys are read solely from `GEMINI_API_KEY` (with `.env.example` included).
-  - Generated images are written directly to `output_path` (parent directories created automatically) and **never** returned as Base64.
-- **Dual-Layer Routing & Cost Guardrails**:
-  - **Protocol layer**: Embedded directly in MCP server `instructions` and tool docstrings (Policies A / B / C).
-  - **Rule layer**: Ready-to-copy rule templates in [AGENT_RULES.en.md](./AGENT_RULES.en.md) and [AGENT_RULES.md](./AGENT_RULES.md).
-- **Multimodal Reference Images & Actionable Errors**:
-  - Supports `reference_image_paths` for image editing, style transfer, and character consistency.
-  - 180-second default timeout with clear error diagnostics for missing keys, safety blocks, quota/spend cap limits, and invalid inputs.
+- **Direct-to-disk delivery** — images are written atomically to local storage; Base64 data is never returned to the agent.
+- **Minimal context footprint** — exposes a single tool (`generate_image`), drops redundant `outputSchema` / duplicate `structuredContent`, and returns a compact 3-field JSON summary.
+- **Server-enforced guardrails** — SQLite-backed daily image/spend caps, per-request cost caps, resolution caps, and concurrency limits run *before* calling the paid API.
 
----
+> **Important scope note:** ImageRelay reduces **AI Agent context Token overhead**—it does **not** reduce Google Gemini image generation API pricing proportionally. Actual savings depend on your Harness, model tokenizer, caching, and tool-loading strategy.
 
-## Installation Guide for AI Agents
+## Core Features
 
-Want your AI coding agent (Antigravity, Claude Code, Cursor, Windsurf, Cline, etc.) to install and configure `gemini-image-mcp` automatically? Paste the prompt below:
+- **Single focused MCP tool (`generate_image`)** for both text-to-image generation and reference-image editing (`reference_image_paths`).
+- **Dual transports**: `stdio` (default, strict `stderr` logging) and `streamable-http` (loopback default, optional Bearer auth + directory allowlist for non-loopback hosts).
+- **Atomic filesystem safety**: optional `IMAGERELAY_ALLOWED_DIRS` with symlink resolution, overwrite protection (`overwrite=false` by default), pre-read reference size caps, and magic-byte image validation.
+- **Model-aware cost estimates**: tracks `gemini-nano-banana-3` standard output-token rates (`1K` ≈ `$0.0336`, `2K` ≈ `$0.0504`, `4K` ≈ `$0.1130`); returns `null` for unknown overridden models rather than reusing stale prices.
+- **No silent duplicate charges**: `google-genai` retries are explicitly disabled (`attempts=1`); timeouts/5xx calls are marked `uncertain` and stay counted against the local daily budget.
+- **Usage observability**: extracts `usage_metadata` (or `null` when absent), logs structured telemetry to `stderr`, and optionally writes JSONL stats (`IMAGERELAY_STATS_LOG`).
 
-> **One-Line Prompt for Your Agent:**
-> ```text
-> Please install and configure gemini-image-mcp from https://github.com/Tommie-P-xl/gemini-image-mcp
-> following the "Installation Guide for AI Agents" in its README.md.
-> Verify with offline Mock tests, configure my MCP client with a YOUR_GEMINI_API_KEY placeholder
-> (do NOT ask me to commit or hardcode any real key), and remind me to fill in my key afterwards.
-> ```
+## Architecture
 
-### Step-by-Step Playbook (for AI Agents)
+```text
+AI Agent Harness  ──(MCP: stdio / Streamable HTTP)──▶  ImageRelay  ──(v1beta, retries=1)──▶  Gemini Image API
+       ▲                                                    │
+       └────── compact JSON {path, size, estimated_usd} ────┴──(atomic write + fsync)──▶  Local Image File
+```
 
-When installing this repository on behalf of a user, execute these steps in order:
+- **Brand vs protocol**: `ImageRelay` is the project brand; MCP is the transport protocol. The current backend uses Google's Gemini image API (`gemini-nano-banana-3` by default, overridable via `GEMINI_IMAGE_MODEL`), keeping the interface decoupled from a single model name.
+- **Local vs remote paths**: In `streamable-http` mode, returned `path` values refer to the **server's filesystem**, not the remote client's disk.
 
-1. **Check prerequisites**: Verify `git`, `uv`, and Python `>=3.11` are installed. If `uv` is missing, inform the user or install it using the official installer.
-2. **Clone the repository** into a persistent local directory (e.g., `~/tools/gemini-image-mcp` or a directory chosen by the user):
-   ```bash
-   git clone https://github.com/Tommie-P-xl/gemini-image-mcp.git
-   cd gemini-image-mcp
-   ```
-3. **Sync dependencies**:
-   ```bash
-   uv sync
-   ```
-4. **Run the offline Mock test suite** (consumes **zero** API quota):
-   ```bash
-   uv run pytest -v
-   ```
-   Confirm all tests pass before registering the server.
-5. **Register the MCP server in the user's client configuration**:
-   - Resolve the exact **absolute path** of the cloned `gemini-image-mcp` directory.
-   - Insert the `gemini-image-mcp` entry using `command: "uv"` and `args: ["--directory", "<ABS_PATH>", "run", "python", "server.py"]` (see [Multi-Platform MCP Configurations](#multi-platform-mcp-configurations) below).
-   - Set `"GEMINI_API_KEY": "YOUR_GEMINI_API_KEY"` as a placeholder unless the user explicitly provides a local-only secret path or environment variable reference. **NEVER** commit, echo into versioned files, or hardcode real API keys in the repository.
-6. **Optional — Add routing rules & hand back**:
-   - Offer to append [AGENT_RULES.en.md](./AGENT_RULES.en.md) (or [AGENT_RULES.md](./AGENT_RULES.md) for Chinese) into the user's global/project rules file (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, etc.).
-   - Tell the user the exact config file path you updated, remind them to replace `YOUR_GEMINI_API_KEY` with their real Gemini API key, and prompt them to reload/restart their MCP client.
+## Token Benchmark
 
----
+Measured offline via real interactive MCP `stdio` handshakes (`initialize` + `tools/list`) using `tiktoken==0.14.0` (`o200k_base`, `cl100k_base`) with compact JSON serialization (`ensure_ascii=False, separators=(',', ':')`) and **no prompt caching or lazy tool loading assumed**.
 
-## Estimated Pricing Reference
+### Before (`gemini-image-mcp v0.1.0`) vs After (`ImageRelay v0.2.0`) — `o200k_base`
 
-| Resolution (`image_size`) | Estimated Cost (USD / image) | Notes |
-| :---: | :---: | --- |
-| `1K` | ≈ `$0.034` | **Default tier**, balanced quality & cost |
-| `2K` | ≈ `$0.050` | High-resolution assets |
-| `4K` | ≈ `$0.113` | Ultra-high-resolution output |
+| Component | Baseline (v0.1.0) | ImageRelay (v0.2.0) | Saved | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Server Instructions | 436 | 113 | +323 | +74.1% |
+| Tool Description | 573 | 151 | +422 | +73.6% |
+| Full Tool JSON Schema (`outputSchema`: `True` → `False`) | 738 | 271 | +467 | +63.3% |
+| Simulated Success Result | 103 | 24 | +79 | +76.7% |
+| Simulated Error Result | 55 | 21 | +34 | +61.8% |
+| Single Call Arguments | 38 | 38 | +0 | +0.0% |
+| Optional Agent Rules (EN) | 518 | 194 | +324 | +62.5% |
+| Optional Agent Rules (ZH) | 582 | 247 | +335 | +57.6% |
+| **Subtotal (MCP metadata + 1 call + success)** | **1,315** | **446** | **+869** | **+66.1%** |
+| **Total incl. optional EN rules** | **1,833** | **640** | **+1,193** | **+65.1%** |
 
-> Actual billing is determined by your Google AI Studio / Cloud invoice. Keep a Spend Cap enabled in Google AI Studio for safety.
+> On `cl100k_base`, the subtotal drops from **1,584 → 442 (-72.1%)**, and including optional EN rules from **2,098 → 636 (-69.7%)**. See full data and Skill+CLI reference comparison in [benchmarks/report.md](./benchmarks/report.md) and [benchmarks/report.json](./benchmarks/report.json).
 
-## Environment Variables
+**Benchmark limitations:** `tiktoken` counts are reproducible open-source approximations—do **not** equate them to exact Claude or Gemini proprietary tokenizer counts. Real Harness totals vary with system-prompt framing, caching, and lazy tool discovery.
 
-| Variable | Required | Default | Description |
-| --- | :---: | --- | --- |
-| `GEMINI_API_KEY` | Yes | — | Your Google Gemini API Key |
-| `GEMINI_IMAGE_MODEL` | No | `gemini-nano-banana-3` | Image model ID (override anytime for future upgrades) |
-| `GEMINI_IMAGE_TIMEOUT_SECONDS` | No | `180` | Per-request timeout in seconds |
+## Quick Start
 
----
-
-## Manual Quick Start
-
-Requirements: Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+Requirements: Python `>=3.11` and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/Tommie-P-xl/gemini-image-mcp.git
-cd gemini-image-mcp
+git clone https://github.com/Tommie-P-xl/ImageRelay.git
+cd ImageRelay
 uv sync
 
-# Optional: create a local .env file for standalone debugging
+# Optional: local standalone testing
 cp .env.example .env
+# Edit .env and set GEMINI_API_KEY
 ```
 
-### Launch Modes
+Run directly:
 
 ```bash
-# Default stdio transport (recommended for local MCP clients)
-uv run python server.py
+# Default stdio transport
+uv run imagerelay
 
-# Streamable HTTP transport (default http://127.0.0.1:8765/mcp)
-uv run python server.py --transport streamable-http --port 8765
+# Streamable HTTP (local loopback only by default: http://127.0.0.1:8765/mcp)
+uv run imagerelay --transport streamable-http --port 8765
 
-# Custom bind host and endpoint path
-uv run python server.py --transport streamable-http --host 0.0.0.0 --port 8765 --path /mcp
+# Non-loopback HTTP (requires IMAGERELAY_ALLOWED_DIRS + Bearer auth token)
+IMAGERELAY_ALLOWED_DIRS=/srv/images IMAGERELAY_HTTP_TOKEN=YOUR_TOKEN \
+  uv run imagerelay --transport streamable-http --host 0.0.0.0 --port 8765
 ```
 
-> Note: In `mcp[cli]` v2, `FastMCP` was renamed to `MCPServer` (`from mcp.server.mcpserver import MCPServer as FastMCP`). This project natively targets the v2 SDK.
+## AI Agent Installation Prompt
 
----
+Paste this prompt into your AI coding agent to install and verify ImageRelay automatically:
 
-## Tool Specification: `generate_image`
+```text
+Install and configure ImageRelay from https://github.com/Tommie-P-xl/ImageRelay:
+1. Verify git, uv, and Python >=3.11 are available.
+2. Clone the repository into a persistent folder and run `uv sync`.
+3. Run `uv run pytest -v` (offline mocks, zero API cost) to confirm everything passes.
+4. Register the `imagerelay` MCP server in my client config using `uv --directory <ABS_PATH> run imagerelay` and a `YOUR_GEMINI_API_KEY` placeholder (never hardcode or commit a real key).
+5. Optionally offer to add AGENT_RULES.en.md into my rules file, then tell me where to fill in my GEMINI_API_KEY and reload the client.
+```
 
-| Parameter | Type | Required | Default | Description |
-| --- | --- | :---: | --- | --- |
-| `prompt` | `str` | Yes | — | High-quality English visual description |
-| `output_path` | `str` | Yes | — | Destination file path (parent directories auto-created) |
-| `aspect_ratio` | `str` | No | `"16:9"` | One of `"1:1"`, `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"3:2"`, `"2:3"` |
-| `image_size` | `str` | No | `"1K"` | Uppercased automatically; allowed: `"1K"`, `"2K"`, `"4K"` |
-| `reference_image_paths` | `list[str] \| None` | No | `None` | Local reference image paths for editing, style, or character consistency |
+## Client Configurations
 
----
+Replace `/path/to/ImageRelay` with your cloned absolute path and `YOUR_GEMINI_API_KEY` with your real key. On Windows JSON files, escape backslashes (`C:\\path\\to\\ImageRelay`).
 
-## Multi-Platform MCP Configurations
+### Standard `stdio` Config (Claude Desktop, Cursor, Antigravity, Windsurf, Cline, Generic MCP)
 
-> Replace `/path/to/gemini-image-mcp` with your cloned repository's absolute path, and replace `YOUR_GEMINI_API_KEY` with your real key. On Windows JSON configs, escape backslashes (e.g., `C:\\path\\to\\gemini-image-mcp`).
-
-### 1. Antigravity (`mcp_config.json`)
+Most MCP clients share the exact same `mcpServers` JSON structure:
 
 ```json
 {
   "mcpServers": {
-    "gemini-image-mcp": {
+    "imagerelay": {
       "command": "uv",
-      "args": [
-        "--directory",
-        "/path/to/gemini-image-mcp",
-        "run",
-        "python",
-        "server.py"
-      ],
+      "args": ["--directory", "/path/to/ImageRelay", "run", "imagerelay"],
       "env": {
         "GEMINI_API_KEY": "YOUR_GEMINI_API_KEY",
         "GEMINI_IMAGE_MODEL": "gemini-nano-banana-3"
@@ -177,96 +149,74 @@ uv run python server.py --transport streamable-http --host 0.0.0.0 --port 8765 -
 }
 ```
 
-### 2. Claude Desktop (`claude_desktop_config.json`)
+| Client | Typical Config Location / Setup |
+| --- | --- |
+| **Claude Desktop** | `claude_desktop_config.json` (use `mcpServers` block above) |
+| **Claude Code** | `claude mcp add imagerelay -e GEMINI_API_KEY=YOUR_GEMINI_API_KEY -- uv --directory /path/to/ImageRelay run imagerelay` |
+| **Codex** | `codex mcp add imagerelay --env GEMINI_API_KEY=YOUR_GEMINI_API_KEY -- uv --directory /path/to/ImageRelay run imagerelay` (or `[mcp_servers.imagerelay]` in `~/.codex/config.toml`) |
+| **Cursor** | `.cursor/mcp.json` or global Cursor MCP settings |
+| **Antigravity** | `~/.gemini/config/mcp_config.json` |
+| **Windsurf** | Windsurf MCP config (`mcp_config.json`) |
+| **Cline** | Cline MCP settings (`cline_mcp_settings.json`) |
+| **Generic Streamable HTTP** | `{"mcpServers":{"imagerelay":{"url":"http://127.0.0.1:8765/mcp"}}}` (add `Authorization: Bearer <TOKEN>` when enabled) |
+
+### Migrating from `gemini-image-mcp`
+
+- Existing GitHub links redirect automatically from `Tommie-P-xl/gemini-image-mcp` to `Tommie-P-xl/ImageRelay`.
+- Update your remote URL if cloned earlier: `git remote set-url origin https://github.com/Tommie-P-xl/ImageRelay.git`.
+- Legacy `python server.py` and the deprecated `gemini-image-mcp` CLI alias still work with a stderr migration notice; prefer `uv run imagerelay` and server key `imagerelay`.
+- New runtime env vars use the `IMAGERELAY_*` prefix; `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, and `GEMINI_IMAGE_TIMEOUT_SECONDS` remain unchanged.
+
+## Tool Parameters: `generate_image`
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | :---: | --- | --- |
+| `prompt` | `str` | Yes | — | Concise visual description (English recommended) |
+| `output_path` | `str` | Yes | — | Destination path (parent directories created automatically) |
+| `aspect_ratio` | `str` | No | `"16:9"` | `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3` |
+| `image_size` | `str` | No | `"1K"` | `1K`, `2K`, or `4K` (auto-uppercased) |
+| `reference_image_paths` | `list[str] \| None` | No | `None` | Local reference image paths for editing or style reference |
+| `overwrite` | `bool` | No | `false` | Allow replacing an existing file at `output_path` |
+
+**Default compact return payload:**
 
 ```json
-{
-  "mcpServers": {
-    "gemini-image-mcp": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/path/to/gemini-image-mcp",
-        "run",
-        "python",
-        "server.py"
-      ],
-      "env": {
-        "GEMINI_API_KEY": "YOUR_GEMINI_API_KEY"
-      }
-    }
-  }
-}
+{"path":"/project/assets/desk.png","size":"1K","estimated_usd":0.0336}
 ```
 
-### 3. Claude Code (CLI / `.mcp.json`)
+Set `IMAGERELAY_VERBOSE_RESPONSE=true` to include `model`, `aspect_ratio`, `mime_type`, `bytes`, `latency_ms`, `usage`, and `pricing_basis`.
+
+## Cost Guardrails & Security
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | *(required)* | Gemini API key (never returned, logged, or committed) |
+| `GEMINI_IMAGE_MODEL` | `gemini-nano-banana-3` | Active model ID |
+| `GEMINI_IMAGE_TIMEOUT_SECONDS` | `180` | Per-request timeout (seconds) |
+| `IMAGERELAY_ALLOWED_DIRS` | *(unset in stdio)* | Comma- or semicolon-separated allowed root directories (required for non-loopback HTTP) |
+| `IMAGERELAY_ALLOW_OVERWRITE` | `false` | Global fallback to allow overwriting existing files |
+| `IMAGERELAY_MAX_REF_IMAGES` / `_IMAGE_MB` / `_TOTAL_MB` | `4` / `10` / `20` | Reference image count and pre-read size limits |
+| `IMAGERELAY_MAX_RESOLUTION` | `4K` | Max allowed tier (`1K`, `2K`, `4K`) |
+| `IMAGERELAY_MAX_COST_PER_REQUEST_USD` | `0.25` | Per-request estimated cost cap (`0` disables) |
+| `IMAGERELAY_DAILY_MAX_IMAGES` / `_USD` | `50` / `2.00` | UTC-day local estimated budget caps (`0` disables) |
+| `IMAGERELAY_MAX_CONCURRENT` | `2` | Max concurrent in-flight API calls (`0` disables) |
+| `IMAGERELAY_BUDGET_DB` | `~/.imagerelay/budget.sqlite3` | Local SQLite WAL ledger |
+| `IMAGERELAY_STATS_LOG` | *(unset)* | Optional JSONL telemetry log path |
+| `IMAGERELAY_HTTP_TOKEN` | *(unset)* | Bearer token required for non-loopback HTTP binding |
+
+> **Important:** Local budget caps track *estimated* output-token costs and are **not** a substitute for an official Google AI Studio / Cloud Billing Spend Cap. Optional harness routing rules are in [AGENT_RULES.en.md](./AGENT_RULES.en.md) and [AGENT_RULES.md](./AGENT_RULES.md).
+
+## Testing & Development
 
 ```bash
-claude mcp add gemini-image-mcp \
-  -e GEMINI_API_KEY=YOUR_GEMINI_API_KEY \
-  -- uv --directory /path/to/gemini-image-mcp run python server.py
-```
-
-### 4. Cursor (`.cursor/mcp.json`)
-
-```json
-{
-  "mcpServers": {
-    "gemini-image-mcp": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/path/to/gemini-image-mcp",
-        "run",
-        "python",
-        "server.py"
-      ],
-      "env": {
-        "GEMINI_API_KEY": "YOUR_GEMINI_API_KEY"
-      }
-    }
-  }
-}
-```
-
-### 5. Generic `stdio` & Streamable HTTP Harnesses
-
-- **Generic `stdio` Harness**:
-  - Command: `uv`
-  - Args: `["--directory", "/path/to/gemini-image-mcp", "run", "python", "server.py"]`
-  - Env: `{"GEMINI_API_KEY": "YOUR_GEMINI_API_KEY"}`
-- **Streamable HTTP Client** (start the server with `uv run python server.py --transport streamable-http --port 8765`):
-
-```json
-{
-  "mcpServers": {
-    "gemini-image-mcp": {
-      "url": "http://127.0.0.1:8765/mcp"
-    }
-  }
-}
-```
-
----
-
-## Routing Rules Templates
-
-Copy the three policies from [AGENT_RULES.en.md](./AGENT_RULES.en.md) (English) or [AGENT_RULES.md](./AGENT_RULES.md) (中文) into your Agent Harness rules file (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, Antigravity Rules) to enforce:
-- **Policy A**: Ask and warn about estimated Gemini API charges before falling back when built-in image quota runs out.
-- **Policy B**: Execute immediately when the user explicitly requests `gemini-image-mcp`, Gemini API, or Nano Banana 3.
-- **Policy C**: Default to `1K` resolution and refine prompts into detailed English descriptions.
-
-## Testing (Offline Mock, Zero Quota Cost)
-
-```bash
+# Run offline unit, security, budget, concurrency, and stdio protocol tests
 uv run pytest -v
+
+# Reproduce the Token Benchmark against the saved v0.1.0 baseline
+uv run python benchmarks/token_benchmark.py
 ```
 
-## Security & Privacy
-
-- Never commit `.env` or paste real API keys into tracked files (`.gitignore` excludes `.env` and `.env.*`).
-- All logs go exclusively to `stderr` to maintain clean JSON-RPC `stdio` streams.
-- Report bugs or security issues via [GitHub Issues](https://github.com/Tommie-P-xl/gemini-image-mcp/issues).
+CI runs automatically on both `ubuntu-latest` and `windows-latest` via GitHub Actions. All default tests run offline with zero API charges.
 
 ## License
 

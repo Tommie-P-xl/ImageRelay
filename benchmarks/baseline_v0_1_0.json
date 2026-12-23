@@ -1,0 +1,72 @@
+{
+  "label": "gemini-image-mcp v0.1.0 (baseline)",
+  "git_sha": "121ca6d",
+  "captured_at_utc": "2026-12-23T02:52:52.583237+00:00",
+  "tokenizer_library": "tiktoken==0.14.0",
+  "encodings": [
+    "o200k_base",
+    "cl100k_base"
+  ],
+  "serialization": "json.dumps(obj, ensure_ascii=False, separators=(',', ':'))",
+  "tool_count": 1,
+  "tool_names": [
+    "generate_image"
+  ],
+  "has_output_schema": true,
+  "includes_server_instructions_in_total": true,
+  "includes_agent_rules_in_base_total": false,
+  "lazy_loading_or_prompt_caching_assumed": false,
+  "metrics": {
+    "server_instructions": {
+      "o200k_base": 436,
+      "cl100k_base": 547
+    },
+    "tool_description": {
+      "o200k_base": 573,
+      "cl100k_base": 724
+    },
+    "full_tool_schema": {
+      "o200k_base": 738,
+      "cl100k_base": 876
+    },
+    "success_result": {
+      "o200k_base": 103,
+      "cl100k_base": 123
+    },
+    "error_result": {
+      "o200k_base": 55,
+      "cl100k_base": 66
+    },
+    "single_call_args": {
+      "o200k_base": 38,
+      "cl100k_base": 38
+    },
+    "agent_rules_zh": {
+      "o200k_base": 582,
+      "cl100k_base": 707
+    },
+    "agent_rules_en": {
+      "o200k_base": 518,
+      "cl100k_base": 514
+    },
+    "total_mcp_metadata_plus_success": {
+      "o200k_base": 1315,
+      "cl100k_base": 1584
+    },
+    "total_with_rules_en": {
+      "o200k_base": 1833,
+      "cl100k_base": 2098
+    }
+  },
+  "sample_payloads": {
+    "success_result": "图片生成成功（已直接写入本地文件，未返回 Base64 以保护上下文）。\n- 保存路径：/project/assets/desk.png\n- 调用模型：gemini-nano-banana-3\n- 分辨率 / 画幅：1K / 16:9\n- MIME 类型：image/jpeg\n- 文件大小：483.1 KB\n- 预估费用：$0.034 USD（参考单价，以 Google 账单为准）",
+    "error_result": "Gemini API 额度不足、触发限流或触及消费上限（Spend Cap）（HTTP 429）。请前往 Google AI Studio 检查配额、账单状态及 Spend Cap 设置。详情：RESOURCE_EXHAUSTED: quota exceeded",
+    "single_call_args": "{\"prompt\":\"Minimalist isometric studio desk with soft daylight and warm oak finish\",\"output_path\":\"assets/desk.png\",\"aspect_ratio\":\"16:9\",\"image_size\":\"1K\"}"
+  },
+  "limitations": [
+    "Counts are measured with tiktoken (o200k_base, cl100k_base) as reproducible approximations.",
+    "Actual token counts vary across Claude, Gemini, and other proprietary tokenizers.",
+    "Actual Harness overhead depends on system prompt wrapping, caching, and lazy tool loading.",
+    "Savings apply to AI Agent context tokens only, NOT Gemini image generation API billing."
+  ]
+}

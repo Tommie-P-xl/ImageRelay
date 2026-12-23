@@ -1,0 +1,306 @@
+{
+  "baseline": {
+    "label": "gemini-image-mcp v0.1.0 (baseline)",
+    "git_sha": "121ca6d",
+    "captured_at_utc": "2026-12-23T02:52:52.583237+00:00",
+    "tokenizer_library": "tiktoken==0.14.0",
+    "encodings": [
+      "o200k_base",
+      "cl100k_base"
+    ],
+    "serialization": "json.dumps(obj, ensure_ascii=False, separators=(',', ':'))",
+    "tool_count": 1,
+    "tool_names": [
+      "generate_image"
+    ],
+    "has_output_schema": true,
+    "includes_server_instructions_in_total": true,
+    "includes_agent_rules_in_base_total": false,
+    "lazy_loading_or_prompt_caching_assumed": false,
+    "metrics": {
+      "server_instructions": {
+        "o200k_base": 436,
+        "cl100k_base": 547
+      },
+      "tool_description": {
+        "o200k_base": 573,
+        "cl100k_base": 724
+      },
+      "full_tool_schema": {
+        "o200k_base": 738,
+        "cl100k_base": 876
+      },
+      "success_result": {
+        "o200k_base": 103,
+        "cl100k_base": 123
+      },
+      "error_result": {
+        "o200k_base": 55,
+        "cl100k_base": 66
+      },
+      "single_call_args": {
+        "o200k_base": 38,
+        "cl100k_base": 38
+      },
+      "agent_rules_zh": {
+        "o200k_base": 582,
+        "cl100k_base": 707
+      },
+      "agent_rules_en": {
+        "o200k_base": 518,
+        "cl100k_base": 514
+      },
+      "total_mcp_metadata_plus_success": {
+        "o200k_base": 1315,
+        "cl100k_base": 1584
+      },
+      "total_with_rules_en": {
+        "o200k_base": 1833,
+        "cl100k_base": 2098
+      }
+    },
+    "sample_payloads": {
+      "success_result": "图片生成成功（已直接写入本地文件，未返回 Base64 以保护上下文）。\n- 保存路径：/project/assets/desk.png\n- 调用模型：gemini-nano-banana-3\n- 分辨率 / 画幅：1K / 16:9\n- MIME 类型：image/jpeg\n- 文件大小：483.1 KB\n- 预估费用：$0.034 USD（参考单价，以 Google 账单为准）",
+      "error_result": "Gemini API 额度不足、触发限流或触及消费上限（Spend Cap）（HTTP 429）。请前往 Google AI Studio 检查配额、账单状态及 Spend Cap 设置。详情：RESOURCE_EXHAUSTED: quota exceeded",
+      "single_call_args": "{\"prompt\":\"Minimalist isometric studio desk with soft daylight and warm oak finish\",\"output_path\":\"assets/desk.png\",\"aspect_ratio\":\"16:9\",\"image_size\":\"1K\"}"
+    },
+    "limitations": [
+      "Counts are measured with tiktoken (o200k_base, cl100k_base) as reproducible approximations.",
+      "Actual token counts vary across Claude, Gemini, and other proprietary tokenizers.",
+      "Actual Harness overhead depends on system prompt wrapping, caching, and lazy tool loading.",
+      "Savings apply to AI Agent context tokens only, NOT Gemini image generation API billing."
+    ]
+  },
+  "current": {
+    "label": "ImageRelay v0.2.0 (refactored)",
+    "git_sha": "121ca6d",
+    "captured_at_utc": "2026-12-23T02:54:47.049035+00:00",
+    "tokenizer_library": "tiktoken==0.14.0",
+    "encodings": [
+      "o200k_base",
+      "cl100k_base"
+    ],
+    "serialization": "json.dumps(obj, ensure_ascii=False, separators=(',', ':'))",
+    "tool_count": 1,
+    "tool_names": [
+      "generate_image"
+    ],
+    "has_output_schema": false,
+    "includes_server_instructions_in_total": true,
+    "includes_agent_rules_in_base_total": false,
+    "lazy_loading_or_prompt_caching_assumed": false,
+    "metrics": {
+      "server_instructions": {
+        "o200k_base": 113,
+        "cl100k_base": 118
+      },
+      "tool_description": {
+        "o200k_base": 151,
+        "cl100k_base": 151
+      },
+      "full_tool_schema": {
+        "o200k_base": 271,
+        "cl100k_base": 263
+      },
+      "success_result": {
+        "o200k_base": 24,
+        "cl100k_base": 23
+      },
+      "error_result": {
+        "o200k_base": 21,
+        "cl100k_base": 22
+      },
+      "single_call_args": {
+        "o200k_base": 38,
+        "cl100k_base": 38
+      },
+      "agent_rules_zh": {
+        "o200k_base": 247,
+        "cl100k_base": 304
+      },
+      "agent_rules_en": {
+        "o200k_base": 194,
+        "cl100k_base": 194
+      },
+      "total_mcp_metadata_plus_success": {
+        "o200k_base": 446,
+        "cl100k_base": 442
+      },
+      "total_with_rules_en": {
+        "o200k_base": 640,
+        "cl100k_base": 636
+      }
+    },
+    "sample_payloads": {
+      "success_result": "{\"path\":\"/project/assets/desk.png\",\"size\":\"1K\",\"estimated_usd\":0.0336}",
+      "error_result": "Quota/rate limit or Spend Cap hit (HTTP 429). Check Google AI Studio billing and limits.",
+      "single_call_args": "{\"prompt\":\"Minimalist isometric studio desk with soft daylight and warm oak finish\",\"output_path\":\"assets/desk.png\",\"aspect_ratio\":\"16:9\",\"image_size\":\"1K\"}"
+    },
+    "limitations": [
+      "Counts are measured with tiktoken (o200k_base, cl100k_base) as reproducible approximations.",
+      "Actual token counts vary across Claude, Gemini, and other proprietary tokenizers.",
+      "Actual Harness overhead depends on system prompt wrapping, caching, and lazy tool loading.",
+      "Savings apply to AI Agent context tokens only, NOT Gemini image generation API billing."
+    ]
+  },
+  "skill_cli_reference": {
+    "spec": {
+      "o200k_base": 115,
+      "cl100k_base": 113
+    },
+    "call": {
+      "o200k_base": 44,
+      "cl100k_base": 44
+    },
+    "result": {
+      "o200k_base": 24,
+      "cl100k_base": 23
+    },
+    "total": {
+      "o200k_base": 183,
+      "cl100k_base": 180
+    }
+  },
+  "comparison": {
+    "server_instructions": {
+      "o200k_base": {
+        "before": 436,
+        "after": 113,
+        "saved": 323,
+        "reduction_pct": 74.1
+      },
+      "cl100k_base": {
+        "before": 547,
+        "after": 118,
+        "saved": 429,
+        "reduction_pct": 78.4
+      }
+    },
+    "tool_description": {
+      "o200k_base": {
+        "before": 573,
+        "after": 151,
+        "saved": 422,
+        "reduction_pct": 73.6
+      },
+      "cl100k_base": {
+        "before": 724,
+        "after": 151,
+        "saved": 573,
+        "reduction_pct": 79.1
+      }
+    },
+    "full_tool_schema": {
+      "o200k_base": {
+        "before": 738,
+        "after": 271,
+        "saved": 467,
+        "reduction_pct": 63.3
+      },
+      "cl100k_base": {
+        "before": 876,
+        "after": 263,
+        "saved": 613,
+        "reduction_pct": 70.0
+      }
+    },
+    "success_result": {
+      "o200k_base": {
+        "before": 103,
+        "after": 24,
+        "saved": 79,
+        "reduction_pct": 76.7
+      },
+      "cl100k_base": {
+        "before": 123,
+        "after": 23,
+        "saved": 100,
+        "reduction_pct": 81.3
+      }
+    },
+    "error_result": {
+      "o200k_base": {
+        "before": 55,
+        "after": 21,
+        "saved": 34,
+        "reduction_pct": 61.8
+      },
+      "cl100k_base": {
+        "before": 66,
+        "after": 22,
+        "saved": 44,
+        "reduction_pct": 66.7
+      }
+    },
+    "single_call_args": {
+      "o200k_base": {
+        "before": 38,
+        "after": 38,
+        "saved": 0,
+        "reduction_pct": 0.0
+      },
+      "cl100k_base": {
+        "before": 38,
+        "after": 38,
+        "saved": 0,
+        "reduction_pct": 0.0
+      }
+    },
+    "agent_rules_zh": {
+      "o200k_base": {
+        "before": 582,
+        "after": 247,
+        "saved": 335,
+        "reduction_pct": 57.6
+      },
+      "cl100k_base": {
+        "before": 707,
+        "after": 304,
+        "saved": 403,
+        "reduction_pct": 57.0
+      }
+    },
+    "agent_rules_en": {
+      "o200k_base": {
+        "before": 518,
+        "after": 194,
+        "saved": 324,
+        "reduction_pct": 62.5
+      },
+      "cl100k_base": {
+        "before": 514,
+        "after": 194,
+        "saved": 320,
+        "reduction_pct": 62.3
+      }
+    },
+    "total_mcp_metadata_plus_success": {
+      "o200k_base": {
+        "before": 1315,
+        "after": 446,
+        "saved": 869,
+        "reduction_pct": 66.1
+      },
+      "cl100k_base": {
+        "before": 1584,
+        "after": 442,
+        "saved": 1142,
+        "reduction_pct": 72.1
+      }
+    },
+    "total_with_rules_en": {
+      "o200k_base": {
+        "before": 1833,
+        "after": 640,
+        "saved": 1193,
+        "reduction_pct": 65.1
+      },
+      "cl100k_base": {
+        "before": 2098,
+        "after": 636,
+        "saved": 1462,
+        "reduction_pct": 69.7
+      }
+    }
+  }
+}
